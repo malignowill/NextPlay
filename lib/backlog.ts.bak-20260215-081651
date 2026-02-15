@@ -1,0 +1,141 @@
+export type BacklogItem = {
+  id: string;
+  name: string;
+  platform?: string;
+  hltbHours?: number | null;
+  coverUrl?: string;
+};
+
+type BacklogStateV1 = {
+  v: 1;
+  updatedAt: number;
+  items: BacklogItem[];
+};
+
+const STORAGE_KEY = "nextplay.backlog";
+const MAX_ITEMS = 5000;
+
+function safeJsonParse<T>(raw: string): T | null {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeString(s: unknown): string {
+  if (typeof s !== "string") return "";
+  return s
+    .replace(/\u0000/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function pickName(x: any): string {
+  // Compat: alguns lugares usam title em vez de name
+  const n = normalizeString(x?.name);
+  if (n) return n;
+  const t = normalizeString(x?.title);
+  if (t) return t;
+  return "";
+}
+
+function normalizePlatform(p: unknown): string | undefined {
+  const s = normalizeString(p);
+  return s.length ? s : undefined;
+}
+
+function normalizeHours(h: unknown): number | null | undefined {
+  if (h === null) return null;
+  if (typeof h === "number" && Number.isFinite(h)) return h;
+  return undefined;
+}
+
+function pickCoverUrl(x: any): string | undefined {
+  // Compat: coverUrl / cover / image / img
+  const a = normalizeString(x?.coverUrl);
+  if (a) return a;
+  const b = normalizeString(x?.cover);
+  if (b) return b;
+  const c = normalizeString(x?.image);
+  if (c) return c;
+  const d = normalizeString(x?.img);
+  if (d) return d;
+  return undefined;
+}
+
+function normalizeItem(x: any): BacklogItem | null {
+  const id = normalizeString(x?.id);
+  const name = pickName(x);
+  if (!id || !name) return null;
+
+  const platform = normalizePlatform(x?.platform);
+  const hltbHours = normalizeHours(x?.hltbHours);
+  const coverUrl = pickCoverUrl(x);
+
+  return { id, name, platform, hltbHours, coverUrl };
+}
+
+function normalizeStateV1(state: any): BacklogStateV1 {
+  const itemsRaw = Array.isArray(state?.items) ? state.items : [];
+  const items: BacklogItem[] = [];
+
+  for (const it of itemsRaw) {
+    const n = normalizeItem(it);
+    if (n) items.push(n);
+    if (items.length >= MAX_ITEMS) break;
+  }
+
+  return {
+    v: 1,
+    updatedAt: Date.now(),
+    items,
+  };
+}
+
+export function loadBacklog(): BacklogItem[] {
+  if (typeof window === "undefined") return [];
+  const raw = window.localStorage.getItem(STORAGE_KEY);
+  if (!raw) return [];
+
+  // suporte a estados antigos que eram só array
+  const parsedUnknown = safeJsonParse<unknown>(raw);
+  if (Array.isArray(parsedUnknown)) {
+    const migrated = normalizeStateV1({ items: parsedUnknown });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+    return migrated.items;
+  }
+
+  const parsed = safeJsonParse<BacklogStateV1>(raw);
+  if (!parsed) return [];
+
+  if (parsed.v === 1) {
+    const normalized = normalizeStateV1(parsed);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    return normalized.items;
+  }
+
+  return [];
+}
+
+export function saveBacklog(items: BacklogItem[]): void {
+  if (typeof window === "undefined") return;
+  const state: BacklogStateV1 = normalizeStateV1({ items });
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+export function addToBacklog(items: BacklogItem[], item: any): BacklogItem[] {
+  const normalized = normalizeItem(item);
+  if (!normalized) return items;
+
+  const exists = items.some((x) => x.id === normalized.id);
+  if (exists) return items;
+
+  return [normalized, ...items];
+}
+
+export function removeFromBacklog(items: BacklogItem[], id: string): BacklogItem[] {
+  const rid = normalizeString(id);
+  if (!rid) return items;
+  return items.filter((x) => x.id !== rid);
+}

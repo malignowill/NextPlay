@@ -1,0 +1,48 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  type BacklogItem,
+  addToBacklog,
+  loadBacklog,
+  removeFromBacklog,
+  saveBacklog,
+} from "../lib/backlog";
+
+type UseBacklog = {
+  items: BacklogItem[];
+  count: number;
+  isInBacklog: (id: unknown) => boolean;
+  add: (item: any) => void;
+  remove: (id: unknown) => void;
+  setAll: (items: BacklogItem[]) => void;
+};
+
+export function useBacklog(): UseBacklog {
+  const [items, setItems] = useState<BacklogItem[]>([]);
+
+  useEffect(() => {
+    setItems(loadBacklog());
+  }, []);
+
+  useEffect(() => {
+    saveBacklog(items);
+  }, [items]);
+
+  const api = useMemo<UseBacklog>(() => {
+    return {
+      items,
+      count: items.length,
+      isInBacklog: (id) => {
+        const key = typeof id === "string" ? id : (typeof id === "number" || typeof id === "bigint") ? String(id) : "";
+        if (!key) return false;
+        return items.some((x) => x.id === key);
+      },
+      add: (item) => setItems((prev) => addToBacklog(prev, item)),
+      remove: (id) => setItems((prev) => removeFromBacklog(prev, id)),
+      setAll: (next) => setItems(Array.isArray(next) ? next : []),
+    };
+  }, [items]);
+
+  return api;
+}

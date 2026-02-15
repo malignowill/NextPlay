@@ -1,0 +1,46 @@
+"use client";
+
+import { useBacklog } from "@/hooks/useBacklog";
+import { BacklogButton } from "@/components/BacklogButton";
+
+export default function Home() {
+
+  const { items } = useBacklog();
+
+  return (
+    <main className="mx-auto max-w-4xl px-6 py-10">
+
+      <h1 className="text-3xl font-semibold tracking-tight mb-6">
+        NextPlay
+      </h1>
+
+      <BacklogButton />
+
+      <div className="mt-8 space-y-3">
+
+        {items.length === 0 && (
+          <div className="text-white/40">
+            Seu backlog está vazio.
+          </div>
+        )}
+
+        {items.map((game:any) => (
+          <div
+            key={game.id}
+            className="rounded-xl border border-white/10 bg-white/5 px-4 py-3"
+          >
+            <div className="font-medium">{game.title}</div>
+
+            <div className="text-sm text-white/50 mt-1">
+              {game.platform || "Plataforma desconhecida"}
+              {game.mainTime && ` • ${game.mainTime}h`}
+            </div>
+
+          </div>
+        ))}
+
+      </div>
+
+    </main>
+  );
+}

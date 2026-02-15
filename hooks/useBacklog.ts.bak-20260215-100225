@@ -1,0 +1,264 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  type BacklogItem,
+  addToBacklog,
+  loadBacklog,
+  removeFromBacklog,
+  saveBacklog,
+} from "../lib/backlog";
+
+type UseBacklog = {
+  items: BacklogItem[];
+  count: number;
+  isInBacklog: (id: unknown) => boolean;
+  add: (item: any) => Promise<void>;
+  remove: (id: unknown) => void;
+  setAll: (items: BacklogItem[]) => void;
+};
+
+const SYNC_EVENT = "nextplay:backlog";
+
+function normalizeId(id: unknown): string {
+  if (typeof id === "string") return id;
+  if (typeof id === "number" && Number.isFinite(id)) return String(id);
+  if (typeof id === "bigint") return String(id);
+  return "";
+}
+
+function pickName(x: any): string {
+  const keys = ["name", "title", "gameName", "game_name", "displayName", "nome", "slug"];
+  for (const k of keys) {
+    const v = typeof x?.[k] === "string" ? x[k].trim() : "";
+    if (v) return v;
+  }
+  return "";
+}
+
+function emitSync() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SYNC_EVENT));
+}
+
+function parseNumberLoose(v: any): number | null {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "string") {
+    // pega primeiro número tipo 12 / 12.5 / 12,5
+    const m = v.replace(",", ".").match(/(\d+(\.\d+)?)/);
+    if (m) {
+      const n = Number(m[1]);
+      if (Number.isFinite(n)) return n;
+    }
+  }
+  return null;
+}
+
+/** tenta achar "main" em objetos aninhados */
+function deepFindMainHours(obj: any, depth = 0): number | null {
+  if (!obj || depth > 5) return null;
+
+  // números direto
+  const direct = parseNumberLoose(obj);
+  if (direct !== null) return direct;
+
+  if (Array.isArray(obj)) {
+    for (const it of obj) {
+      const r = deepFindMainHours(it, depth + 1);
+      if (r !== null) return r;
+    }
+    return null;
+  }
+
+  if (typeof obj !== "object") return null;
+
+  // chaves comuns de "main"
+  const mainKeys = [
+    "main",
+    "mainHours",
+    "main_hours",
+    "hltbMain",
+    "mainStory",
+    "main_story",
+    "story",
+    "hours",
+    "time",
+    "game_main",
+  ];
+
+  for (const k of mainKeys) {
+    if (k in obj) {
+      const r = parseNumberLoose(obj[k]);
+      if (r !== null) return r;
+    }
+  }
+
+  // procura por qualquer chave que contenha "main"
+  for (const k of Object.keys(obj)) {
+    if (k.toLowerCase().includes("main")) {
+      const r = parseNumberLoose(obj[k]);
+      if (r !== null) return r;
+    }
+  }
+
+  // desce em estruturas típicas
+  const nestedKeys = ["data", "result", "results", "game", "games", "items", "payload"];
+  for (const nk of nestedKeys) {
+    if (nk in obj) {
+      const r = deepFindMainHours(obj[nk], depth + 1);
+      if (r !== null) return r;
+    }
+  }
+
+  // fallback: varre algumas props (limitado)
+  const keys = Object.keys(obj).slice(0, 40);
+  for (const k of keys) {
+    const r = deepFindMainHours(obj[k], depth + 1);
+    if (r !== null) return r;
+  }
+
+  return null;
+}
+
+async function tryPost(body: any): Promise<any | null> {
+  try {
+    const res = await fetch("/api/hltb", {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify(body),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function tryGet(url: string): Promise<any | null> {
+  try {
+    const res = await fetch(url, {
+      method: "GET",
+      headers: { "accept": "application/json" },
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function fetchHltbHours(gameName: string): Promise<number | null> {
+  const q = gameName.trim();
+  if (!q) return null;
+
+  // POST com payloads comuns (uma dessas tende a bater com sua rota)
+  const payloads = [
+    { query: q },
+    { q },
+    { name: q },
+    { title: q },
+    { game: q },
+  ];
+
+  for (const p of payloads) {
+    const data = await tryPost(p);
+    if (data) {
+      const hours = deepFindMainHours(data);
+      if (hours !== null) return hours;
+    }
+  }
+
+  // GET fallback (querystring varia)
+  const urls = [
+    "/api/hltb?query=" + encodeURIComponent(q),
+    "/api/hltb?q=" + encodeURIComponent(q),
+  ];
+
+  for (const u of urls) {
+    const data = await tryGet(u);
+    if (data) {
+      const hours = deepFindMainHours(data);
+      if (hours !== null) return hours;
+    }
+  }
+
+  return null;
+}
+
+export function useBacklog(): UseBacklog {
+  const [items, setItems] = useState<BacklogItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    return loadBacklog();
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const refresh = () => setItems(loadBacklog());
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key && e.key !== "nextplay.backlog") return;
+      refresh();
+    };
+
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(SYNC_EVENT, refresh);
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(SYNC_EVENT, refresh);
+    };
+  }, []);
+
+  const api = useMemo<UseBacklog>(() => {
+    return {
+      items,
+      count: items.length,
+      isInBacklog: (id) => {
+        const key = normalizeId(id);
+        if (!key) return false;
+        return items.some((x) => x.id === key);
+      },
+
+      add: async (item) => {
+        const current = loadBacklog();
+
+        let enriched = item;
+        const alreadyHas =
+          typeof item?.hltbHours === "number" || item?.hltbHours === null;
+
+        if (!alreadyHas) {
+          const name = pickName(item);
+          if (name) {
+            const hours = await fetchHltbHours(name);
+            if (hours !== null) enriched = { ...item, hltbHours: hours };
+          }
+        }
+
+        const next = addToBacklog(current, enriched);
+        saveBacklog(next);
+        setItems(next);
+        emitSync();
+      },
+
+      remove: (id) => {
+        const current = loadBacklog();
+        const next = removeFromBacklog(current, id);
+        saveBacklog(next);
+        setItems(next);
+        emitSync();
+      },
+
+      setAll: (nextItems) => {
+        const safe = Array.isArray(nextItems) ? nextItems : [];
+        saveBacklog(safe);
+        setItems(safe);
+        emitSync();
+      },
+    };
+  }, [items]);
+
+  return api;
+}

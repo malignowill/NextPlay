@@ -1,0 +1,55 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap");
+
+@import "tailwindcss";
+
+/* Hard fallback: mesmo se Tailwind quebrar, o app NÃƒÆ’O fica branco */
+:root { color-scheme: dark; }
+html, body { height: 100%; }
+body { background: #000; color: #fff; }
+
+
+/* NEXTPLAY_PREMIUM_FONT_BLOCK */
+:root{
+  --np-accent: 99 102 241; /* indigo-ish */
+  --np-text: 245 245 245;
+  --np-muted: 180 180 180;
+}
+
+html, body{
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+  color: rgb(var(--np-text));
+  background: #000;
+  text-rendering: geometricPrecision;
+}
+
+::selection{
+  background: rgba(var(--np-accent), 0.35);
+}
+
+a{
+  color: rgba(var(--np-accent), 0.95);
+}
+
+a:hover{
+  color: rgba(var(--np-accent), 1);
+}
+/* /NEXTPLAY_PREMIUM_FONT_BLOCK */
+/* NEXTPLAY PREMIUM TYPOGRAPHY */
+
+:root{
+  --np-accent: #7c8cff;
+}
+
+html, body{
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui;
+  background:#000;
+  color:#e8e8e8;
+  letter-spacing:-0.01em;
+}
+
+h1,h2,h3{
+  color:var(--np-accent);
+  font-weight:600;
+}
+
+/* /NEXTPLAY PREMIUM TYPOGRAPHY */

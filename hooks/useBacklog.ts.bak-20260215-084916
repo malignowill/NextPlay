@@ -1,0 +1,78 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  type BacklogItem,
+  addToBacklog,
+  loadBacklog,
+  removeFromBacklog,
+  saveBacklog,
+} from "../lib/backlog";
+
+type UseBacklog = {
+  items: BacklogItem[];
+  count: number;
+  isInBacklog: (id: unknown) => boolean;
+  add: (item: any) => void;
+  remove: (id: unknown) => void;
+  setAll: (items: BacklogItem[]) => void;
+};
+
+function normalizeId(id: unknown): string {
+  if (typeof id === "string") return id;
+  if (typeof id === "number" && Number.isFinite(id)) return String(id);
+  if (typeof id === "bigint") return String(id);
+  return "";
+}
+
+export function useBacklog(): UseBacklog {
+  const [items, setItems] = useState<BacklogItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    return loadBacklog();
+  });
+
+  // garante que, ao voltar pro app após HMR/refresh parcial, sincroniza do storage 1x
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    setItems(loadBacklog());
+  }, []);
+
+  // autosave seguro (agora o state já nasce do storage)
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    saveBacklog(items);
+  }, [items]);
+
+  const api = useMemo<UseBacklog>(() => {
+    return {
+      items,
+      count: items.length,
+      isInBacklog: (id) => {
+        const key = normalizeId(id);
+        if (!key) return false;
+        return items.some((x) => x.id === key);
+      },
+      add: (item) => {
+        setItems((prev) => {
+          const next = addToBacklog(prev, item);
+          saveBacklog(next);
+          return next;
+        });
+      },
+      remove: (id) => {
+        setItems((prev) => {
+          const next = removeFromBacklog(prev, id);
+          saveBacklog(next);
+          return next;
+        });
+      },
+      setAll: (nextItems) => {
+        const safe = Array.isArray(nextItems) ? nextItems : [];
+        setItems(safe);
+        saveBacklog(safe);
+      },
+    };
+  }, [items]);
+
+  return api;
+}

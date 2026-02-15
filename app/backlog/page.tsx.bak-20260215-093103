@@ -1,0 +1,124 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useBacklog } from "../../hooks/useBacklog";
+
+function normalizePlatformLabel(p?: string) {
+  const s = (p || "").trim();
+  return s.length ? s : "";
+}
+
+export default function BacklogPage() {
+  const { items, remove } = useBacklog();
+  const [mounted, setMounted] = useState(false);
+  const [platform, setPlatform] = useState<string>("__all__");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const platforms = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of items) {
+      const p = normalizePlatformLabel(it.platform);
+      if (p) set.add(p);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    if (platform === "__all__") return items;
+    return items.filter((it) => normalizePlatformLabel(it.platform) === platform);
+  }, [items, platform]);
+
+  const countLabel = mounted ? filtered.length : "—";
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 pb-10 pt-6">
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">Backlog</h1>
+
+        <div className="text-sm opacity-70" suppressHydrationWarning>
+          {countLabel} jogo(s)
+        </div>
+      </div>
+
+      {!mounted ? (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/70">
+          Carregando...
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/70">
+          Seu backlog está vazio.
+        </div>
+      ) : (
+        <>
+          {platforms.length > 0 ? (
+            <div className="np-backlog-filters">
+              <button
+                type="button"
+                className={platform === "__all__" ? "np-filter np-filter--active" : "np-filter"}
+                onClick={() => setPlatform("__all__")}
+              >
+                Todos
+              </button>
+
+              {platforms.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  className={platform === p ? "np-filter np-filter--active" : "np-filter"}
+                  onClick={() => setPlatform(p)}
+                  title={p}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          ) : null}
+
+          {filtered.length === 0 ? (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/70">
+              Nenhum jogo nessa plataforma.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {filtered.map((game) => (
+                <div key={game.id} className="np-backlog-card np-backlog-row">
+                  {game.coverUrl ? (
+                    <img
+                      className="np-backlog-cover"
+                      src={game.coverUrl}
+                      alt={game.name}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="np-backlog-cover" aria-hidden="true" />
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="np-backlog-title">{game.name}</div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {game.platform ? (
+                        <div className="np-backlog-meta">{game.platform}</div>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="np-backlog-remove"
+                    onClick={() => remove(game.id)}
+                  >
+                    Remover
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </main>
+  );
+}

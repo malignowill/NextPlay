@@ -1,0 +1,176 @@
+export type BacklogItem = {
+  id: string;
+  name: string;
+  platform?: string;
+  hltbHours?: number | null;
+  coverUrl?: string;
+};
+
+type BacklogStateV1 = {
+  v: 1;
+  updatedAt: number;
+  items: BacklogItem[];
+};
+
+const STORAGE_KEY = "nextplay.backlog";
+const MAX_ITEMS = 5000;
+
+function safeJsonParse<T>(raw: string): T | null {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeString(s: unknown): string {
+  if (typeof s === "string") {
+    return s.replace(/\u0000/g, "").replace(/\s+/g, " ").trim();
+  }
+  if (typeof s === "number" && Number.isFinite(s)) return String(s);
+  if (typeof s === "bigint") return String(s);
+  return "";
+}
+
+function toSlug(s: string): string {
+  return s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
+}
+
+function pickName(x: any, idFallback: string): string {
+  const keys = ["name", "title", "gameName", "game_name", "displayName", "nome", "slug"];
+  for (const k of keys) {
+    const v = normalizeString(x?.[k]);
+    if (v) return v;
+  }
+  return idFallback;
+}
+
+function normalizePlatform(p: unknown): string | undefined {
+  const s = normalizeString(p);
+  return s.length ? s : undefined;
+}
+
+function normalizeHours(h: unknown): number | null | undefined {
+  if (h === null) return null;
+  if (typeof h === "number" && Number.isFinite(h)) return h;
+  return undefined;
+}
+
+function pickCoverUrl(x: any): string | undefined {
+  const a = normalizeString(x?.coverUrl);
+  if (a) return a;
+
+  const b = normalizeString(x?.cover);
+  if (b) return b;
+
+  const c = normalizeString(x?.image);
+  if (c) return c;
+
+  const d = normalizeString(x?.img);
+  if (d) return d;
+
+  const e = normalizeString(x?.cover?.url);
+  if (e) return e;
+
+  return undefined;
+}
+
+function pickId(x: any): string {
+  // Compat amplo: vários shapes de search result
+  const keys = ["id", "gameId", "game_id", "igdbId", "igdb_id", "hltbId", "hltb_id", "slug"];
+  for (const k of keys) {
+    const v = normalizeString(x?.[k]);
+    if (v) return v;
+  }
+  return "";
+}
+
+function stableFallbackId(name: string, platform?: string): string {
+  const n = toSlug(name);
+  const p = platform ? toSlug(platform) : "any";
+  // Sem hash/crypto: id estável e previsível
+  return "np-" + n + "-" + p;
+}
+
+function normalizeItem(x: any): BacklogItem | null {
+  const platform = normalizePlatform(x?.platform);
+  const rawId = pickId(x);
+
+  // Nome pode vir de vários campos; se ainda vier vazio, tenta montar depois
+  const nameFromObj = pickName(x, "");
+  const name = nameFromObj ? nameFromObj : normalizeString(rawId);
+
+  const id = rawId ? rawId : stableFallbackId(name || "game", platform);
+
+  if (!id || !name) return null;
+
+  const hltbHours = normalizeHours(x?.hltbHours);
+  const coverUrl = pickCoverUrl(x);
+
+  return { id, name, platform, hltbHours, coverUrl };
+}
+
+function normalizeStateV1(state: any): BacklogStateV1 {
+  const itemsRaw = Array.isArray(state?.items) ? state.items : [];
+  const items: BacklogItem[] = [];
+
+  for (const it of itemsRaw) {
+    const n = normalizeItem(it);
+    if (n) items.push(n);
+    if (items.length >= MAX_ITEMS) break;
+  }
+
+  return { v: 1, updatedAt: Date.now(), items };
+}
+
+export function loadBacklog(): BacklogItem[] {
+  if (typeof window === "undefined") return [];
+  const raw = window.localStorage.getItem(STORAGE_KEY);
+  if (!raw) return [];
+
+  const parsedUnknown = safeJsonParse<unknown>(raw);
+  if (Array.isArray(parsedUnknown)) {
+    const migrated = normalizeStateV1({ items: parsedUnknown });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+    return migrated.items;
+  }
+
+  const parsed = safeJsonParse<BacklogStateV1>(raw);
+  if (!parsed) return [];
+
+  if (parsed.v === 1) {
+    const normalized = normalizeStateV1(parsed);
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
+    return normalized.items;
+  }
+
+  return [];
+}
+
+export function saveBacklog(items: BacklogItem[]): void {
+  if (typeof window === "undefined") return;
+  const state: BacklogStateV1 = normalizeStateV1({ items });
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+}
+
+export function addToBacklog(items: BacklogItem[], item: any): BacklogItem[] {
+  const normalized = normalizeItem(item);
+  if (!normalized) return items;
+
+  const exists = items.some((x) => x.id === normalized.id);
+  if (exists) return items;
+
+  return [normalized, ...items];
+}
+
+export function removeFromBacklog(items: BacklogItem[], id: unknown): BacklogItem[] {
+  const rid = normalizeString(id);
+  if (!rid) return items;
+  return items.filter((x) => x.id !== rid);
+}

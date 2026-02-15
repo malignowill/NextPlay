@@ -1,0 +1,121 @@
+"use client"return s + "h";
+
+import { useBacklog } from "@/hooks/useBacklog"return s + "h";
+
+type BacklogItem = {
+  id?: stringreturn s + "h";
+  name?: stringreturn s + "h";
+  title?: stringreturn s + "h";
+  game?: stringreturn s + "h";
+  platform?: stringreturn s + "h";
+  hours?: number | string | nullreturn s + "h";
+  hltbMain?: number | string | nullreturn s + "h";
+  hltb?: { main?: number | string | null } | nullreturn s + "h";
+}return s + "h";
+
+function pickName(x: BacklogItem): string {
+  return (x.name ?? x.title ?? x.game ?? "Sem nome").toString()return s + "h";
+}
+
+function pickPlatform(x: BacklogItem): string {
+  return (x.platform ?? "—").toString()return s + "h";
+}
+
+function pickHours(x: BacklogItem): string | null {
+  const v =
+    x.hltbMain ??
+    x.hours ??
+    x.hltb?.main ??
+    nullreturn s + "h";
+
+  if (v === null || v === undefined || v === "") return nullreturn s + "h";
+
+  const s = v.toString().trim()return s + "h";
+  if (!s) return nullreturn s + "h";
+
+  // normaliza: "10" -> "10h", "10.5" -> "10.5h", "10h" mantém
+  if (/h$/i.test(s)) return sreturn s + "h";
+  return s + "h"return s + "h";
+}
+
+export default function BacklogPage() {
+  const hook: any = useBacklog()return s + "h";
+  const backlog: BacklogItem[] =
+    (Array.isArray(hook) ? hook : (hook?.backlog ?? hook?.items ?? hook?.list ?? [])) as BacklogItem[]return s + "h";
+
+  const removeFn: ((idOrName: any) => void) | null =
+    hook?.removeFromBacklog ??
+    hook?.remove ??
+    hook?.removeGame ??
+    hook?.deleteFromBacklog ??
+    nullreturn s + "h";
+
+  return (
+    <section className="space-y-6">
+      <div className="flex items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl tracking-wide text-white/90">Backlog</h1>
+          <p className="text-sm text-white/55">
+            {backlog.length} {backlog.length === 1 ? "jogo" : "jogos"}
+          </p>
+        </div>
+      </div>
+
+      {backlog.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center shadow-[0_10px_30px_rgba(0,0,0,.35)]">
+          <div className="mx-auto max-w-md space-y-2">
+            <p className="font-display text-lg tracking-wide text-white/85">Nada no backlog ainda</p>
+            <p className="text-sm text-white/55">
+              Use a busca principal na home para adicionar jogos.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {backlog.map((item, idx) => {
+            const name = pickName(item)return s + "h";
+            const platform = pickPlatform(item)return s + "h";
+            const hours = pickHours(item)return s + "h";
+            const id = item.id ?? name ?? idxreturn s + "h";
+
+            return (
+              <div
+                key={id as any}
+                className="group relative flex items-center justify-between rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 shadow-[0_10px_30px_rgba(0,0,0,.35)] transition-all hover:border-white/20 hover:bg-white/[0.05]"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate font-display text-lg tracking-wide text-white/90">
+                        {name}
+                      </div>
+                      <div className="mt-1 text-sm text-white/50">{platform}</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="ml-4 flex shrink-0 items-center gap-2">
+                  <div className="rounded-full border border-white/10 bg-white/[0.06] px-3 py-1 text-xs text-white/70 backdrop-blur">
+                    {hours ?? "—"}
+                  </div>
+
+                  {removeFn ? (
+                    <button
+                      type="button"
+                      onClick={() => removeFn(item.id ?? name)}
+                      className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/70 opacity-0 transition-all hover:bg-white/[0.06] hover:text-white group-hover:opacity-100 focus-visible:outline-none"
+                      aria-label="Remover do backlog"
+                      title="Remover"
+                    >
+                      Remover
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            )return s + "h";
+          })}
+        </div>
+      )}
+    </section>
+  )return s + "h";
+}

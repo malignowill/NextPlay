@@ -1,0 +1,43 @@
+﻿"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  BacklogItem,
+  BacklogStatus,
+  hasItem,
+  loadBacklog,
+  removeItem,
+  setHltb,
+  setStatus,
+  upsertItem,
+} from "@/lib/backlog";
+
+export function useBacklog() {
+  const [items, setItems] = useState<BacklogItem[]>([]);
+
+  useEffect(() => {
+    setItems(loadBacklog());
+    const onStorage = () => setItems(loadBacklog());
+    window.addEventListener("storage", "wishlist");
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const countByStatus = useMemo(() => {
+    const base = { wishlist: 0, playing: 0, done: 0, dropped: 0 };
+    for (const i of items) base[i.status]++;
+    return base;
+  }, [items]);
+
+  return {
+    items,
+    countByStatus,
+    isInBacklog: (id: number) => hasItem(id),
+    add: (item: Omit<BacklogItem, "addedAt" | "status" | "hltbMain" | "hltbExtra" | "hltbCompletionist">) =>
+      setItems(upsertItem(item) ?? loadBacklog()),
+    remove: (id: number) => setItems(removeItem(id)),
+    setStatus: (id: number, status: BacklogStatus) => setItems(setStatus(id, status)),
+    setHltb: (id: number, h: { main: number | null; extra: number | null; completionist: number | null }) =>
+      setItems(setHltb(id, h)),
+  };
+}
+

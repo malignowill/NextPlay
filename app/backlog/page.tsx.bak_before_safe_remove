@@ -1,0 +1,301 @@
+﻿"use client";
+
+import { useMemo, useState } from "react";
+import { useBacklog } from "@/hooks/useBacklog";
+import { useToast } from "@/components/ToastProvider";
+import type { BacklogStatus } from "@/lib/backlog";
+
+type SortKey =
+  | "added_desc"
+  | "release_asc"
+  | "release_desc"
+  | "name_asc"
+  | "hours_asc"
+  | "hours_desc";
+const STATUS_LABEL: Record<BacklogStatus, string> = {
+  wishlist: "Quero jogar",
+  playing: "Jogando",
+  done: "Zerado",
+  dropped: "Dropado",
+};
+
+const STATUS_STYLE: Record<BacklogStatus, string> = {
+  wishlist: "bg-white/10 text-white",
+  playing: "bg-blue-500/20 text-blue-200",
+  done: "bg-green-500/20 text-green-200",
+  dropped: "bg-red-500/20 text-red-200",
+};
+
+function parseDate(d: string | null | undefined) {
+  if (!d) return null;
+  const t = Date.parse(d);
+  return Number.isFinite(t) ? t : null;
+}
+
+function getMainHours(i: any): number | null {
+  return typeof i?.hltbMain === "number" ? i.hltbMain : null;
+}
+export default function BacklogPage() {
+  const [pickOpen, setPickOpen] = useState(false);
+  const [pickedId, setPickedId] = useState<number | null>(null);
+
+  function pickOne() {
+    const list = filteredItems ?? items ?? [];
+    if (!list.length) return;
+
+    const withHours = list.filter((i: any) => typeof i?.hltbMain === "number" && i.hltbMain > 0);
+    const pool = withHours.length ? withHours : list;
+
+    const choice = pool[Math.floor(Math.random() * pool.length)];
+    setPickedId(choice?.id ?? null);
+    setPickOpen(true);
+  }
+
+  const picked = useMemo(() => {
+    if (pickedId == null) return null;
+    return (items ?? []).find((i: any) => i.id === pickedId) ?? null;
+  }, [items, pickedId]);
+  const { items, remove, setStatus, setHltb, countByStatus } = useBacklog();
+  const { toast } = useToast();
+
+  const [q, setQ] = useState("");
+  const [status, setStatusFilter] = useState<BacklogStatus | "all">("all");
+  const [sort, setSort] = useState<SortKey>("added_desc");
+  const [hoursPerWeek, setHoursPerWeek] = useState<number>(6);
+  const [busyId, setBusyId] = useState<number | null>(null);
+
+  const filtered = useMemo(() => {
+    const query = q.trim().toLowerCase();
+
+    let list = items.filter((i) => {
+      const okQuery = !query || i.name.toLowerCase().includes(query);
+      const okStatus = status === "all" || i.status === status;
+      return okQuery && okStatus;
+    });
+
+    list = list.slice().sort((a, b) => {
+      if (sort === "added_desc") return (b.addedAt ?? "").localeCompare(a.addedAt ?? "");
+      if (sort === "name_asc") return a.name.localeCompare(b.name);
+
+      if (sort === "hours_asc") return (getMainHours(a) ?? 1e9) - (getMainHours(b) ?? 1e9);
+      if (sort === "hours_desc") return (getMainHours(b) ?? -1) - (getMainHours(a) ?? -1);
+
+      const da = parseDate(a.released);
+      const db = parseDate(b.released);
+      if (sort === "release_asc") return (da ?? 1e18) - (db ?? 1e18);
+      if (sort === "release_desc") return (db ?? -1) - (da ?? -1);
+
+      return 0;
+    });
+
+    return list;
+  }, [items, q, status, sort]);
+
+  const totalHoursKnown = useMemo(() => {
+    return items.reduce((sum, i) => sum + (getMainHours(i) ?? 0), 0);
+  }, [items]);
+
+  const knownCount = useMemo(() => {
+    return items.reduce((sum, i) => sum + (getMainHours(i) ? 1 : 0), 0);
+  }, [items]);
+
+  const etaWeeks = useMemo(() => {
+    if (!hoursPerWeek || hoursPerWeek <= 0) return null;
+    if (!totalHoursKnown || totalHoursKnown <= 0) return null;
+    return Math.ceil(totalHoursKnown / hoursPerWeek);
+  }, [totalHoursKnown, hoursPerWeek]);
+
+  async function refreshHltb(id: number, name: string) {
+    try {
+      setBusyId(id);
+      const res = await fetch(`/api/hltb?name=${encodeURIComponent(name)}`);
+      const data = await res.json();
+
+      if (!data?.ok) {
+        toast({ type: "danger", title: "Tempo não encontrado", message: name });
+        return;
+      }
+
+      setHltb(id, {
+        main: typeof data.main === "number" ? data.main : null,
+        completionist: typeof data.completionist === "number" ? data.completionist : null,
+      });
+
+      const main = typeof data.main === "number" ? data.main : null;
+      toast({ type: "info", title: "HowLongToBeat", message: main ? `${name}: ~${main}h (main)` : name });
+    } catch {
+      toast({ type: "danger", title: "Erro ao buscar tempo", message: name });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Backlog</h1>
+          <p className="text-white/60 text-sm">
+            {items.length} jogos
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+            <div className="text-[11px] text-white/50">Horas por semana</div>
+            <input
+              type="number"
+              min={0}
+              value={hoursPerWeek}
+              onChange={(e) => setHoursPerWeek(Number(e.target.value))}
+              className="mt-1 w-28 bg-transparent text-sm outline-none"
+            />
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+            <div className="text-[11px] text-white/50">Modo (HLTB)</div>
+            
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2">
+            <div className="text-[11px] text-white/50">ETA (horas conhecidas)</div>
+            <div className="mt-1 text-sm">
+              {etaWeeks ? `${etaWeeks} sem` : "—"}
+              <span className="text-white/40 text-xs"> ({totalHoursKnown.toFixed(1)}h • {knownCount}/{items.length})</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+  <button
+  type="button"
+  onClick={pickOne}
+  className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/80 hover:bg-white/8 transition shadow-[0_0_24px_rgba(120,80,255,0.08)]"
+>
+  Decidir agora
+</button>
+<div className="flex flex-wrap gap-2">
+          {(["all", "wishlist", "playing", "done", "dropped"] as const).map((k) => (
+            <button
+              key={k}
+              onClick={() => setStatusFilter(k as any)}
+              className={[
+                "px-3 py-2 rounded-xl text-sm font-medium transition border border-white/10",
+                status === k ? "bg-white/10 text-white" : "bg-transparent text-white/70 hover:text-white hover:bg-white/5",
+              ].join(" ")}
+            >
+              {k === "all" ? "Todos" : STATUS_LABEL[k as BacklogStatus]}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Buscar..."
+            className="w-full sm:w-64 rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm outline-none focus:border-white/20"
+          />
+
+          <select
+            value={sort}
+            onChange={(e) => setSort(e.target.value as SortKey)}
+            className="rounded-xl bg-white/5 border border-white/10 px-3 py-2 text-sm outline-none focus:border-white/20"
+          >
+            <option value="added_desc">Mais recentes</option>
+            <option value="release_desc">Lançamento (novo → velho)</option>
+            <option value="release_asc">Lançamento (velho → novo)</option>
+            <option value="name_asc">Nome (A → Z)</option>
+            <option value="hours_asc">Horas (menor → maior)</option>
+            <option value="hours_desc">Horas (maior → menor)</option>
+          </select>
+        </div>
+      </div>
+
+      {filtered.length === 0 ? (
+        <div className="rounded-3xl border border-white/10 bg-white/[0.03] p-8">
+          <div className="text-lg font-medium">Entre, busque seu jogo, adicione.</div>
+          <div className="text-white/60 text-sm mt-1">Aqui você organiza por lançamento e tempo de jogo.</div>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {filtered.map((i) => {
+            const hMain = getMainHours(i);
+const hMode = getMainHours(i);
+
+            const etaItem = hMode && hoursPerWeek > 0 ? Math.ceil(hMode / hoursPerWeek) : null;
+
+            return (
+              <div key={i.id} className="rounded-3xl border border-white/10 bg-white/[0.03] p-4 hover:bg-white/[0.06] transition">
+                <div className="flex gap-4">
+                  <div className="h-24 w-16 rounded-2xl bg-white/10 overflow-hidden shrink-0 border border-white/10">
+                    {i.cover ? <img src={i.cover} alt={i.name} className="h-full w-full object-cover" /> : <div className="h-full w-full grid place-items-center text-white/40 text-xs">Sem capa</div>}
+                  </div>
+
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="font-medium truncate">{i.name}</div>
+                        <div className="text-xs text-white/60 mt-1">
+                          {i.released ? new Date(i.released).toLocaleDateString("pt-BR") : "Sem data"} • Adicionado {new Date(i.addedAt).toLocaleDateString("pt-BR")}
+                        </div>
+                      </div>
+
+                      <span className={`shrink-0 px-2 py-1 rounded-xl text-xs ${STATUS_STYLE[i.status]}`}>
+                        {STATUS_LABEL[i.status]}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      
+
+                      <div className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm">
+                        <span className="text-white/60 text-xs">HLTB</span>
+                        <span className="ml-2 text-white/70">Main: {hMain ?? "—"} horas</span>
+                      </div>
+
+                      <span className="text-xs text-white/50">
+                        {etaItem ? `≈ ${etaItem} sem` : "ETA —"}
+                      </span>
+
+                      
+
+                      <button
+                        onClick={() => remove(i.id)}
+                        className="rounded-xl border border-white/10 bg-transparent px-3 py-2 text-sm hover:bg-white/10 transition"
+                      >
+                        Remover
+                      </button>
+                    </div>
+
+                    <div className="mt-2 text-xs text-white/35">
+                      Fonte: snapshot local HowLongToBeat.
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

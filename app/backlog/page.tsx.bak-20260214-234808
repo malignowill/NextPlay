@@ -1,0 +1,123 @@
+"use client";
+
+import { useBacklog } from "@/hooks/useBacklog";
+
+type BacklogItem = {
+  id?: string;
+  name?: string;
+  title?: string;
+  game?: string;
+  platform?: string;
+  hours?: number | string | null;
+  hltbMain?: number | string | null;
+  hltb?: { main?: number | string | null } | null;
+};
+
+function pickName(x: BacklogItem): string {
+  return (x.name ?? x.title ?? x.game ?? "Sem nome").toString();
+}
+
+function pickPlatform(x: BacklogItem): string {
+  return (x.platform ?? "â€”").toString();
+}
+
+function pickHours(x: BacklogItem): string | null {
+  const v =
+    x.hltbMain ??
+    x.hours ??
+    x.hltb?.main ??
+    null;
+
+  if (v === null || v === undefined || v === "") return null;
+
+  const s = v.toString().trim();
+  if (!s) return null;
+
+  // normaliza: "10" -> "10h", "10.5" -> "10.5h", "10h" mantÃ©m
+  if (/h$/i.test(s)) return s;
+  return s + "h";
+}
+
+export default function BacklogPage() {
+  const hook: any = useBacklog();
+  const backlog: BacklogItem[] =
+    (Array.isArray(hook) ? hook : (hook?.backlog ?? hook?.items ?? hook?.list ?? [])) as BacklogItem[];
+
+  const removeFn: ((idOrName: any) => void) | null =
+    hook?.removeFromBacklog ??
+    hook?.remove ??
+    hook?.removeGame ??
+    hook?.deleteFromBacklog ??
+    null;
+
+  return (
+    <section className="space-y-6">
+      <div className="flex items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl tracking-wide text-white/90">Backlog</h1>
+          <p className="text-sm text-white/55">
+            {backlog.length} {backlog.length === 1 ? "jogo" : "jogos"}
+          </p>
+        </div>
+      </div>
+
+      {backlog.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center shadow-[0_10px_30px_rgba(0,0,0,.35)]">
+          <div className="mx-auto max-w-md space-y-2">
+            <p className="font-display text-lg tracking-wide text-white/85">Nada no backlog ainda</p>
+            <p className="text-sm text-white/55">
+              Use a busca principal na home para adicionar jogos.
+            </p>
+          </div>
+        </div>
+      ) : (
+        <div className="grid gap-3">
+          {backlog.map((item, idx) => {
+            const name = pickName(item);
+            const platform = pickPlatform(item);
+            const hours = pickHours(item);
+            const id = item.id ?? name ?? idx;
+
+            return (
+              <div
+                key={id as any}
+                className="np-backlog-card group relative flex items-center justify-between px-5 py-4 transition-all"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-3">
+                    <div className="min-w-0">
+                      <div className="np-backlog-title truncate font-display text-lg tracking-wide text-white/90">
+                        {name}
+                      </div>
+                      {platform ? (
+                        <div className="np-backlog-meta mt-1 text-sm">{platform}</div>
+                      ) : null}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="ml-4 flex shrink-0 items-center gap-2">
+                  <div className="np-backlog-hours px-3 py-1 text-xs text-white/70 backdrop-blur">
+                    {hours ?? "â€”"}
+                  </div>
+
+                  {removeFn ? (
+                    <button
+                      type="button"
+                      onClick={() => removeFn(item.id ?? name)}
+                      className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-white/70 opacity-0 transition-all hover:bg-white/[0.06] hover:text-white group-hover:opacity-100 focus-visible:outline-none"
+                      aria-label="Remover do backlog"
+                      title="Remover"
+                    >
+                      Remover
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}

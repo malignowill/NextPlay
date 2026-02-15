@@ -1,0 +1,99 @@
+@import url("https://fonts.googleapis.com/css2?family=Audiowide&display=swap");
+
+
+@import "tailwindcss";
+
+/* Hard fallback: mesmo se Tailwind quebrar, o app NÃƒÆ’Ã†â€™O fica branco */
+:root { color-scheme: dark; }
+html, body { height: 100%; }
+body { background: #000; color: #fff; }
+
+
+/* NEXTPLAY_PREMIUM_FONT_BLOCK */
+:root{
+  --np-accent: 99 102 241; /* indigo-ish */
+  --np-text: 245 245 245;
+  --np-muted: 180 180 180;
+}
+
+html, body{
+  font-family: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+  color: rgb(var(--np-text));
+  background: #000;
+  text-rendering: geometricPrecision;
+}
+
+::selection{
+  background: rgba(var(--np-accent), 0.35);
+}
+
+a{
+  color: rgba(var(--np-accent), 0.95);
+}
+
+a:hover{
+  color: rgba(var(--np-accent), 1);
+}
+/* /NEXTPLAY_PREMIUM_FONT_BLOCK */
+/* NEXTPLAY PREMIUM TYPOGRAPHY */
+
+:root{
+  --np-accent: #7c8cff;
+}
+
+html, body{
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui;
+  background:#000;
+  color:#e8e8e8;
+  letter-spacing:-0.01em;
+}
+
+h1,h2,h3{
+  color:var(--np-accent);
+  font-weight:600;
+}
+
+/* /NEXTPLAY PREMIUM TYPOGRAPHY */
+
+/* NEXTPLAY AUDIOWIDE STYLE */
+
+:root{
+  --np-accent:#7c8cff;
+}
+
+h1,h2,h3,.logo-title{
+  font-family:"Audiowide", sans-serif;
+  color:var(--np-accent);
+  letter-spacing:0.02em;
+}
+
+/* /NEXTPLAY AUDIOWIDE STYLE */
+
+/* NEXTPLAY_BACKLOG_CARD_POLISH_START */
+/* Backlog cards — densidade/clareza premium (Steam-like) */
+.np-backlog-card{
+  border-radius: 18px;
+  border: 1px solid rgba(255,255,255,.10);
+  background: linear-gradient(180deg, rgba(255,255,255,.045), rgba(255,255,255,.028));
+  box-shadow: 0 18px 55px rgba(0,0,0,.45);
+  transform: translateZ(0);
+}
+.np-backlog-card:hover{
+  border-color: rgba(255,255,255,.18);
+  background: linear-gradient(180deg, rgba(255,255,255,.060), rgba(255,255,255,.035));
+  box-shadow: 0 22px 70px rgba(0,0,0,.52), 0 0 45px rgba(110,231,255,.07);
+}
+.np-backlog-title{
+  letter-spacing: .02em;
+  text-shadow: 0 1px 0 rgba(0,0,0,.35);
+}
+.np-backlog-meta{
+  color: rgba(255,255,255,.55);
+}
+.np-backlog-hours{
+  border-radius: 999px;
+  border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.06);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.25) inset;
+}
+/* NEXTPLAY_BACKLOG_CARD_POLISH_END */

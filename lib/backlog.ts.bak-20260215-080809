@@ -1,0 +1,105 @@
+﻿export type BacklogStatus = "wishlist" | "playing" | "done" | "dropped";
+
+export type BacklogItem = {
+  id: number;
+  name: string;
+  cover?: string | null;
+  released?: string | null;
+  addedAt: string; // ISO
+  status: BacklogStatus;
+
+  // HowLongToBeat (horas)
+  hltbMain?: number | null;
+  hltbExtra?: number | null;
+  hltbCompletionist?: number | null;
+};
+
+const KEY = "nextplay_backlog_v1";
+
+function safeParse(json: string | null): any[] {
+  if (!json) return [];
+  try {
+    const data = JSON.parse(json);
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+function normNum(v: any): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v > 0 ? v : null;
+}
+
+function normalize(items: any[]): BacklogItem[] {
+  return items
+    .filter(Boolean)
+    .map((i) => ({
+      id: Number(i.id),
+      name: String(i.name ?? ""),
+      cover: i.cover ?? null,
+      released: i.released ?? null,
+      addedAt: typeof i.addedAt === "string" ? i.addedAt : new Date().toISOString(),
+      status: (i.status as BacklogStatus) ?? "wishlist",
+      hltbMain: normNum(i.hltbMain ?? i.hoursToBeat), // compat com versões antigas
+      hltbExtra: normNum(i.hltbExtra),
+      hltbCompletionist: normNum(i.hltbCompletionist),
+    }))
+    .filter((i) => Number.isFinite(i.id) && i.name.length > 0);
+}
+
+export function loadBacklog(): BacklogItem[] {
+  if (typeof window === "undefined") return [];
+  return normalize(safeParse(window.localStorage.getItem(KEY)));
+}
+
+export function saveBacklog(items: BacklogItem[]) {
+  if (typeof window === "undefined") return;
+  window.localStorage.setItem(KEY, JSON.stringify(items));
+}
+
+export function upsertItem(item: Omit<BacklogItem, "addedAt" | "status" | "hltbMain" | "hltbExtra" | "hltbCompletionist">) {
+  const items = loadBacklog();
+  const exists = items.find((i) => i.id === item.id);
+  if (exists) return items;
+
+  const next: BacklogItem[] = [
+    {
+      ...item,
+      addedAt: new Date().toISOString(),
+      status: "wishlist",
+      hltbMain: null,
+      hltbExtra: null,
+      hltbCompletionist: null,
+    },
+    ...items,
+  ];
+  saveBacklog(next);
+  return next;
+}
+
+export function removeItem(id: number) {
+  const items = loadBacklog().filter((i) => i.id !== id);
+  saveBacklog(items);
+  return items;
+}
+
+export function setStatus(id: number, status: BacklogStatus) {
+  const items = loadBacklog().map((i) => (i.id === id ? { ...i, status } : i));
+  saveBacklog(items);
+  return items;
+}
+
+export function setHltb(id: number, h: { main: number | null; extra: number | null; completionist: number | null }) {
+  const items = loadBacklog().map((i) =>
+    i.id === id
+      ? { ...i, hltbMain: h.main, hltbExtra: h.extra, hltbCompletionist: h.completionist }
+      : i
+  );
+  saveBacklog(items);
+  return items;
+}
+
+export function hasItem(id: number) {
+  return loadBacklog().some((i) => i.id === id);
+}
+

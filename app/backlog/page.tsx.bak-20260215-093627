@@ -1,0 +1,184 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useBacklog } from "../../hooks/useBacklog";
+
+function norm(s?: string) {
+  return (s || "").trim();
+}
+
+export default function BacklogPage() {
+  const { items, remove } = useBacklog();
+  const [mounted, setMounted] = useState(false);
+
+  const [q, setQ] = useState("");
+  const [platform, setPlatform] = useState("__all__");
+  const [onlyWithPlatform, setOnlyWithPlatform] = useState(false);
+  const [onlyWithCover, setOnlyWithCover] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const platforms = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of items) {
+      const p = norm(it.platform);
+      if (p) set.add(p);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    let list = items;
+
+    const query = q.trim().toLowerCase();
+    if (query) {
+      list = list.filter((it) => (it.name || "").toLowerCase().includes(query));
+    }
+
+    if (platform !== "__all__") {
+      list = list.filter((it) => norm(it.platform) === platform);
+    }
+
+    if (onlyWithPlatform) {
+      list = list.filter((it) => !!norm(it.platform));
+    }
+
+    if (onlyWithCover) {
+      list = list.filter((it) => !!norm(it.coverUrl));
+    }
+
+    return list;
+  }, [items, q, platform, onlyWithPlatform, onlyWithCover]);
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 pb-10 pt-6">
+      <div className="mb-3 flex items-end justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">Backlog</h1>
+
+        <div className="text-sm opacity-70" suppressHydrationWarning>
+          {mounted ? filtered.length : "—"} jogo(s)
+        </div>
+      </div>
+
+      {!mounted ? (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/70">
+          Carregando...
+        </div>
+      ) : items.length === 0 ? (
+        <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/70">
+          Seu backlog está vazio.
+        </div>
+      ) : (
+        <>
+          {/* Filtros */}
+          <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar no backlog…"
+                className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white/90 outline-none placeholder:text-white/40 focus:border-white/20"
+              />
+
+              <select
+                value={platform}
+                onChange={(e) => setPlatform(e.target.value)}
+                className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-sm text-white/90 outline-none focus:border-white/20 sm:w-64"
+              >
+                <option value="__all__">Todas as plataformas</option>
+                {platforms.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mt-2 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setOnlyWithPlatform((v) => !v)}
+                className={
+                  onlyWithPlatform
+                    ? "rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white/90"
+                    : "rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-white/70 hover:border-white/15 hover:bg-white/[0.05]"
+                }
+              >
+                Só com plataforma
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setOnlyWithCover((v) => !v)}
+                className={
+                  onlyWithCover
+                    ? "rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs text-white/90"
+                    : "rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-white/70 hover:border-white/15 hover:bg-white/[0.05]"
+                }
+              >
+                Só com capa
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setQ("");
+                  setPlatform("__all__");
+                  setOnlyWithPlatform(false);
+                  setOnlyWithCover(false);
+                }}
+                className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-xs text-white/70 hover:border-white/15 hover:bg-white/[0.05]"
+              >
+                Limpar filtros
+              </button>
+            </div>
+          </div>
+
+          {/* Lista */}
+          {filtered.length === 0 ? (
+            <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-6 text-sm text-white/70">
+              Nada encontrado com esses filtros.
+            </div>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {filtered.map((game) => (
+                <div key={game.id} className="np-backlog-card np-backlog-row">
+                  {game.coverUrl ? (
+                    <img
+                      className="np-backlog-cover"
+                      src={game.coverUrl}
+                      alt={game.name}
+                      loading="lazy"
+                    />
+                  ) : (
+                    <div className="np-backlog-cover" aria-hidden="true" />
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="np-backlog-title">{game.name}</div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {game.platform ? (
+                        <div className="np-backlog-meta">{game.platform}</div>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="np-backlog-remove"
+                    onClick={() => remove(game.id)}
+                  >
+                    Remover
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </main>
+  );
+}

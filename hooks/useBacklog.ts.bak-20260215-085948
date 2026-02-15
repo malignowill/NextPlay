@@ -1,0 +1,181 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  type BacklogItem,
+  addToBacklog,
+  loadBacklog,
+  removeFromBacklog,
+  saveBacklog,
+} from "../lib/backlog";
+
+type UseBacklog = {
+  items: BacklogItem[];
+  count: number;
+  isInBacklog: (id: unknown) => boolean;
+  add: (item: any) => Promise<void>;
+  remove: (id: unknown) => void;
+  setAll: (items: BacklogItem[]) => void;
+};
+
+const SYNC_EVENT = "nextplay:backlog";
+
+function normalizeId(id: unknown): string {
+  if (typeof id === "string") return id;
+  if (typeof id === "number" && Number.isFinite(id)) return String(id);
+  if (typeof id === "bigint") return String(id);
+  return "";
+}
+
+function pickName(x: any): string {
+  const keys = ["name", "title", "gameName", "game_name", "displayName", "nome", "slug"];
+  for (const k of keys) {
+    const v = typeof x?.[k] === "string" ? x[k].trim() : "";
+    if (v) return v;
+  }
+  return "";
+}
+
+function emitSync() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SYNC_EVENT));
+}
+
+function extractHours(data: any): number | null {
+  const candidate =
+    data?.main ??
+    data?.mainHours ??
+    data?.hltbMain ??
+    data?.hours ??
+    data?.time ??
+    data?.data?.main ??
+    data?.result?.main ??
+    data?.result?.mainHours ??
+    data?.result?.hours;
+
+  if (typeof candidate === "number" && Number.isFinite(candidate)) return candidate;
+
+  if (typeof candidate === "string") {
+    const n = Number(candidate.replace(",", "."));
+    if (Number.isFinite(n)) return n;
+  }
+
+  return null;
+}
+
+async function fetchHltbHours(gameName: string): Promise<number | null> {
+  const q = gameName.trim();
+  if (!q) return null;
+
+  // 1) Tenta POST (muito comum em rota /api/hltb)
+  try {
+    const res = await fetch("/api/hltb", {
+      method: "POST",
+      headers: { "content-type": "application/json", "accept": "application/json" },
+      body: JSON.stringify({ query: q }),
+      cache: "no-store",
+    });
+
+    if (res.ok) {
+      const data: any = await res.json();
+      const hours = extractHours(data);
+      if (hours !== null) return hours;
+    }
+  } catch {
+    // segue pro GET
+  }
+
+  // 2) Fallback GET (se sua rota for querystring)
+  try {
+    const res = await fetch("/api/hltb?query=" + encodeURIComponent(q), {
+      method: "GET",
+      headers: { "accept": "application/json" },
+      cache: "no-store",
+    });
+
+    if (!res.ok) return null;
+
+    const data: any = await res.json();
+    return extractHours(data);
+  } catch {
+    return null;
+  }
+}
+
+export function useBacklog(): UseBacklog {
+  const [items, setItems] = useState<BacklogItem[]>(() => {
+    if (typeof window === "undefined") return [];
+    return loadBacklog();
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const refresh = () => setItems(loadBacklog());
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key && e.key !== "nextplay.backlog") return;
+      refresh();
+    };
+
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(SYNC_EVENT, refresh);
+
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(SYNC_EVENT, refresh);
+    };
+  }, []);
+
+  const api = useMemo<UseBacklog>(() => {
+    return {
+      items,
+      count: items.length,
+      isInBacklog: (id) => {
+        const key = normalizeId(id);
+        if (!key) return false;
+        return items.some((x) => x.id === key);
+      },
+
+      add: async (item) => {
+        const current = loadBacklog();
+
+        let enriched = item;
+        const alreadyHas =
+          typeof item?.hltbHours === "number" || item?.hltbHours === null;
+
+        if (!alreadyHas) {
+          const name = pickName(item);
+          if (name) {
+            const hours = await fetchHltbHours(name);
+            if (hours !== null) {
+              enriched = { ...item, hltbHours: hours };
+            }
+          }
+        }
+
+        const next = addToBacklog(current, enriched);
+        saveBacklog(next);
+        setItems(next);
+        emitSync();
+      },
+
+      remove: (id) => {
+        const current = loadBacklog();
+        const next = removeFromBacklog(current, id);
+        saveBacklog(next);
+        setItems(next);
+        emitSync();
+      },
+
+      setAll: (nextItems) => {
+        const safe = Array.isArray(nextItems) ? nextItems : [];
+        saveBacklog(safe);
+        setItems(safe);
+        emitSync();
+      },
+    };
+  }, [items]);
+
+  return api;
+}
